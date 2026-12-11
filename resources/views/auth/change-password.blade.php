@@ -2,41 +2,45 @@
 @section('title', 'Change Password — Campus Lost & Found')
 
 @section('content')
-<div class="max-w-lg mx-auto">
-    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-8">
-        <h1 class="text-2xl font-bold text-gray-900 mb-6">Change Password</h1>
+<div class="max-w-lg mx-auto space-y-5">
+    <div class="border-b border-sand-300 pb-4 flex items-end justify-between gap-4">
+        <div>
+            <h1 class="font-heading text-2xl font-extrabold text-navy-900">Change Password</h1>
+            <p class="text-sm text-slate-600 mt-0.5">Update your account password.</p>
+        </div>
+        <a href="{{ route('profile') }}" class="text-xs font-bold text-navy-800 hover:text-signal-600">← Profile</a>
+    </div>
 
-        <form method="POST" action="{{ route('password.update') }}" class="space-y-5">
+    <div class="lf-card p-6 sm:p-8">
+        <form method="POST" action="{{ route('password.update') }}" class="space-y-4">
             @csrf
             @method('PUT')
 
             <div>
-                <label for="current_password" class="block text-sm font-medium text-gray-700 mb-1">Current Password</label>
+                <label for="current_password" class="block text-xs font-bold text-navy-900 mb-1.5">Current Password</label>
                 <input type="password" name="current_password" id="current_password" required
-                    class="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition @error('current_password') border-red-500 @enderror">
+                       class="lf-input @error('current_password') lf-input-error @enderror">
                 @error('current_password')
-                    <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                    <p class="mt-1 text-xs font-semibold text-red-700">{{ $message }}</p>
                 @enderror
             </div>
 
             <div>
-                <label for="password" class="block text-sm font-medium text-gray-700 mb-1">New Password</label>
+                <label for="password" class="block text-xs font-bold text-navy-900 mb-1.5">New Password</label>
                 <input type="password" name="password" id="password" required
-                    class="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition @error('password') border-red-500 @enderror">
+                       class="lf-input @error('password') lf-input-error @enderror">
                 @error('password')
-                    <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                    <p class="mt-1 text-xs font-semibold text-red-700">{{ $message }}</p>
                 @enderror
             </div>
 
             <div>
-                <label for="password_confirmation" class="block text-sm font-medium text-gray-700 mb-1">Confirm New Password</label>
+                <label for="password_confirmation" class="block text-xs font-bold text-navy-900 mb-1.5">Confirm New Password</label>
                 <input type="password" name="password_confirmation" id="password_confirmation" required
-                    class="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition">
+                       class="lf-input">
             </div>
 
-            <button type="submit" class="w-full bg-indigo-600 text-white font-medium py-2.5 px-4 rounded-lg hover:bg-indigo-700 transition">
-                Change Password
-            </button>
+            <button type="submit" class="btn-signal w-full !py-2.5">Change Password</button>
         </form>
     </div>
 </div>

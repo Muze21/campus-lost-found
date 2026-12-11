@@ -28,12 +28,19 @@ class AdminTest extends TestCase
         $this->actingAs($admin)->get(route('admin.dashboard'))->assertOk();
     }
 
-    public function test_admin_can_view_reports(): void
+    public function test_admin_can_view_reports_and_contact_phones(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
-        Report::factory()->count(3)->create();
+        Report::factory()->lost()->create([
+            'title' => 'Black Wallet',
+            'contact_phone' => '081299990000',
+        ]);
 
-        $this->actingAs($admin)->get(route('admin.reports'))->assertOk();
+        $this->actingAs($admin)
+            ->get(route('admin.reports'))
+            ->assertOk()
+            ->assertSee('Black Wallet')
+            ->assertSee('081299990000');
     }
 
     public function test_admin_can_close_report(): void
@@ -43,25 +50,23 @@ class AdminTest extends TestCase
 
         $this->actingAs($admin)->post(route('admin.reports.moderate', $report), [
             'action' => 'close',
-            'reason' => 'Inappropriate content',
+            'reason' => 'Duplicate report',
         ])->assertRedirect();
 
-        $report->refresh();
-        $this->assertEquals(Report::STATUS_CLOSED, $report->status);
+        $this->assertEquals(Report::STATUS_CLOSED, $report->fresh()->status);
     }
 
-    public function test_admin_can_remove_image(): void
+    public function test_admin_can_resolve_report_via_moderation(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
-        $report = Report::factory()->create(['image_path' => 'reports/test.jpg']);
+        $report = Report::factory()->open()->create();
 
         $this->actingAs($admin)->post(route('admin.reports.moderate', $report), [
-            'action' => 'remove_image',
-            'reason' => 'Offensive image',
+            'action' => 'resolve',
+            'reason' => 'Returned at front desk',
         ])->assertRedirect();
 
-        $report->refresh();
-        $this->assertNull($report->image_path);
+        $this->assertEquals(Report::STATUS_RESOLVED, $report->fresh()->status);
     }
 
     public function test_admin_can_view_audit_logs(): void
@@ -88,7 +93,6 @@ class AdminTest extends TestCase
 
         $this->actingAs($admin)->post(route('admin.reports.moderate', $report), [
             'action' => 'close',
-            // Missing 'reason'
         ])->assertSessionHasErrors('reason');
     }
 }

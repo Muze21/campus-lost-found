@@ -8,52 +8,44 @@ use App\Models\User;
 class ReportPolicy
 {
     /**
-     * Anyone (including guests) can view published reports.
+     * Only authorized staff/admins can browse the Lost & Found inventory.
      */
     public function viewAny(?User $user): bool
     {
-        return true;
+        return (bool) $user?->is_admin;
     }
 
     /**
-     * Anyone can view a single report.
+     * Only authorized staff/admins can view report details and private contact numbers.
      */
     public function view(?User $user, Report $report): bool
     {
-        return true;
+        return (bool) $user?->is_admin;
     }
 
     /**
-     * Authenticated users can create reports.
-     * Anonymous reports are handled separately via AnonymousReportController.
+     * Staff/admins can log walk-in reports directly in the console.
+     * Public visitors submit anonymously via AnonymousReportController.
      */
     public function create(User $user): bool
     {
-        return true;
+        return (bool) $user->is_admin;
     }
 
     /**
-     * Only the report owner or an admin can update a report.
+     * Only admins can update reports via the authenticated console.
      */
     public function update(User $user, Report $report): bool
     {
-        if ($user->is_admin) {
-            return true;
-        }
-
-        return $report->user_id === $user->id;
+        return (bool) $user->is_admin;
     }
 
     /**
-     * Only the report owner or an admin can delete a report.
+     * Only admins can close/delete reports via the authenticated console.
      */
     public function delete(User $user, Report $report): bool
     {
-        if ($user->is_admin) {
-            return true;
-        }
-
-        return $report->user_id === $user->id;
+        return (bool) $user->is_admin;
     }
 
     /**
@@ -61,6 +53,6 @@ class ReportPolicy
      */
     public function moderate(User $user, Report $report): bool
     {
-        return $user->is_admin;
+        return (bool) $user->is_admin;
     }
 }

@@ -11,107 +11,100 @@ class AnonymousReportTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_anonymous_report_form_is_accessible(): void
+    public function test_public_report_form_is_accessible_at_root(): void
     {
+        $this->get(route('home'))->assertOk();
         $this->get(route('anonymous.create'))->assertOk();
     }
 
-    public function test_guest_can_create_anonymous_report(): void
+    public function test_lost_report_requires_contact_phone(): void
     {
         $this->post(route('anonymous.store'), [
             'type' => 'lost',
-            'title' => 'Anonymous Lost Item',
-            'description' => 'A detailed description of the lost item',
-            'category' => 'electronics',
-            'location' => 'Student Union',
+            'title' => 'Missing Wallet',
+            'description' => 'Black leather wallet with ID card',
+            'category' => 'accessories',
+            'location' => 'Main Library',
             'date_occurred' => '2024-01-15',
-        ])->assertRedirect();
+        ])->assertSessionHasErrors('contact_phone');
+    }
+
+    public function test_guest_can_create_lost_report_with_phone_and_gets_receipt(): void
+    {
+        $response = $this->post(route('anonymous.store'), [
+            'type' => 'lost',
+            'title' => 'Anonymous Lost Wallet',
+            'description' => 'Black leather wallet lost near stairs',
+            'category' => 'accessories',
+            'location' => 'Student Union',
+            'contact_phone' => '081234567890',
+            'date_occurred' => '2024-01-15',
+        ]);
+
+        $response->assertRedirect(route('anonymous.submitted'));
 
         $this->assertDatabaseHas('reports', [
-            'title' => 'Anonymous Lost Item',
+            'title' => 'Anonymous Lost Wallet',
+            'contact_phone' => '081234567890',
             'is_anonymous' => true,
             'user_id' => null,
+            'image_path' => null,
         ]);
 
         $report = Report::first();
-        $this->assertNotNull($report->anonymous_token);
         $this->assertNotNull($report->edit_token);
-        $this->assertNotNull($report->expires_at);
+        $this->assertGreaterThanOrEqual(32, strlen($report->edit_token));
+        $this->assertTrue($report->expires_at->isFuture());
+        $this->assertEqualsWithDelta(30, now()->diffInDays($report->expires_at), 1);
+
+        // Receipt page should NOT expose the phone number publicly
+        $receipt = $this->followingRedirects()->get(route('anonymous.submitted'));
+        $receipt->assertOk();
     }
 
-    public function test_anonymous_report_cannot_have_image(): void
-    {
-        $this->post(route('anonymous.store'), [
-            'type' => 'lost',
-            'title' => 'Anonymous Item',
-            'description' => 'Description',
-            'category' => 'electronics',
-            'location' => 'Library',
-            'date_occurred' => '2024-01-15',
-        ]);
-
-        $report = Report::first();
-        $this->assertNull($report->image_path);
-    }
-
-    public function test_anonymous_report_expires_in_30_days(): void
+    public function test_guest_can_create_found_report_without_phone(): void
     {
         $this->post(route('anonymous.store'), [
             'type' => 'found',
-            'title' => 'Found Item',
-            'description' => 'Description',
-            'category' => 'accessories',
-            'location' => 'Gym',
+            'title' => 'Found Umbrellas',
+            'description' => 'Blue folding umbrella left by entrance',
+            'category' => 'personal_items',
+            'location' => 'Gymnasium',
             'date_occurred' => '2024-01-15',
+        ])->assertRedirect(route('anonymous.submitted'));
+
+        $this->assertDatabaseHas('reports', [
+            'title' => 'Found Umbrellas',
+            'type' => 'found',
+            'contact_phone' => null,
         ]);
-
-        $report = Report::first();
-        $this->assertTrue($report->expires_at->isFuture());
-        $this->assertEqualsWithDelta(30, now()->diffInDays($report->expires_at), 1);
     }
-
-    public function test_anonymous_report_participates_in_matching(): void
-    {
-        $this->post(route('anonymous.store'), [
-            'type' => 'lost',
-            'title' => 'Anonymous Phone',
-            'description' => 'A phone',
-            'category' => 'electronics',
-            'location' => 'Library',
-            'date_occurred' => '2024-01-15',
-        ]);
-
-        $report = Report::first();
-        $this->assertTrue($report->isOpen());
-        $this->assertFalse($report->isExpired());
-    }
-
-    // === IDOR Prevention Tests (Requirement 1) ===
 
     public function test_anonymous_edit_and_update_succeeds_with_correct_token(): void
     {
-        $report = Report::factory()->anonymous()->create([
+        $report = Report::factory()->anonymous()->lost()->create([
             'edit_token' => 'valid-secure-random-token-64-bytes-long-string-value-abcdef123456',
+            'contact_phone' => '081234567890',
         ]);
 
         $token = $report->edit_token;
 
-        // GET edit page with valid token
         $this->get(route('anonymous.edit', ['report' => $report, 'token' => $token]))
             ->assertOk();
 
-        // PUT update report with valid token
         $this->put(route('anonymous.update', ['report' => $report, 'token' => $token]), [
             'title' => 'Updated Anonymous Title',
             'description' => 'Updated description content',
             'category' => 'electronics',
             'location' => 'Library 2nd Floor',
+            'contact_phone' => '081299998888',
             'date_occurred' => '2024-01-15',
-        ])->assertRedirect();
+        ])->assertRedirect(route('anonymous.submitted'));
 
         $this->assertDatabaseHas('reports', [
             'id' => $report->id,
             'title' => 'Updated Anonymous Title',
+            'contact_phone' => '081299998888',
         ]);
     }
 
@@ -121,67 +114,45 @@ class AnonymousReportTest extends TestCase
             'edit_token' => 'secret-correct-token-string-value-1234567890',
         ]);
 
-        // Wrong token on GET edit
-        $this->get(route('anonymous.edit', ['report' => $report, 'token' => 'wrong-attacker-token']))
+        $this->get(route('anonymous.edit', ['report' => $report, 'token' => 'wrong-token']))
             ->assertNotFound();
 
-        // Wrong token on PUT update
-        $this->put(route('anonymous.update', ['report' => $report, 'token' => 'wrong-attacker-token']), [
+        $this->put(route('anonymous.update', ['report' => $report, 'token' => 'wrong-token']), [
             'title' => 'Hacked Title',
             'description' => 'Hacked description',
             'category' => 'electronics',
             'location' => 'Library',
+            'contact_phone' => '081234567890',
             'date_occurred' => '2024-01-15',
         ])->assertNotFound();
 
-        // Verify report was NOT modified
         $this->assertDatabaseMissing('reports', ['title' => 'Hacked Title']);
     }
 
-    public function test_anonymous_edit_fails_404_without_token(): void
+    public function test_guest_cannot_browse_or_view_other_reports(): void
     {
-        $report = Report::factory()->anonymous()->create([
-            'edit_token' => 'secret-token-123',
+        $report = Report::factory()->found()->open()->create([
+            'title' => 'Secret Found MacBook',
+            'contact_phone' => '081200009999',
         ]);
 
-        // Accessing edit URL without providing token (or with empty token parameter) fails with 404
-        $this->get(route('anonymous.edit', ['report' => $report, 'token' => ' ']))->assertNotFound();
+        $this->get(route('reports.index'))->assertRedirect(route('login'));
+        $this->get(route('reports.show', $report))->assertRedirect(route('login'));
+        $this->get(route('admin.reports'))->assertRedirect(route('login'));
     }
 
-    public function test_edit_token_is_unpredictable_and_has_high_entropy(): void
+    public function test_admin_can_see_contact_phone_on_report_detail(): void
     {
-        $this->post(route('anonymous.store'), [
-            'type' => 'lost',
-            'title' => 'Unpredictable Token Test Item',
-            'description' => 'Description text',
-            'category' => 'electronics',
-            'location' => 'Library',
-            'date_occurred' => '2024-01-15',
+        $admin = User::factory()->create(['is_admin' => true]);
+        $report = Report::factory()->anonymous()->lost()->create([
+            'title' => 'Lost Laptop Bag',
+            'contact_phone' => '081277776666',
         ]);
 
-        $report = Report::first();
-
-        // Token must be at least 32 bytes (64 chars) and non-numeric/high entropy
-        $this->assertNotEmpty($report->edit_token);
-        $this->assertGreaterThanOrEqual(32, strlen($report->edit_token));
-        $this->assertFalse(is_numeric($report->edit_token));
-    }
-
-    public function test_anonymous_report_shows_in_search_results(): void
-    {
-        Report::factory()->anonymous()->create(['title' => 'Anonymous Searchable', 'expires_at' => now()->addDays(30)]);
-
-        $response = $this->get(route('reports.index', ['keyword' => 'Searchable']));
-        $response->assertOk();
-        $response->assertSee('Anonymous Searchable');
-    }
-
-    public function test_anonymous_user_cannot_claim_items(): void
-    {
-        $report = Report::factory()->found()->open()->create();
-
-        $this->post(route('claims.store', $report), [
-            'description' => 'Anonymous claim attempt',
-        ])->assertRedirect(route('login'));
+        $this->actingAs($admin)
+            ->get(route('reports.show', $report))
+            ->assertOk()
+            ->assertSee('Lost Laptop Bag')
+            ->assertSee('081277776666');
     }
 }

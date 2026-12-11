@@ -2,41 +2,43 @@
 @section('title', 'Notifications — Campus Lost & Found')
 
 @section('content')
-<div class="max-w-3xl mx-auto space-y-4">
-    <div class="flex items-center justify-between">
-        <h1 class="text-2xl font-bold text-gray-900">Notifications</h1>
+<div class="max-w-3xl mx-auto space-y-5">
+    <div class="flex items-end justify-between gap-4 border-b border-sand-300 pb-4">
+        <div>
+            <h1 class="font-heading text-2xl sm:text-3xl font-extrabold text-navy-900">Notifications</h1>
+            <p class="text-sm text-slate-600 mt-0.5">Match alerts and claim updates for your reports.</p>
+        </div>
         @if($notifications->total() > 0)
             <form method="POST" action="{{ route('notifications.readAll') }}">
                 @csrf
-                <button type="submit" class="text-sm text-indigo-600 hover:text-indigo-700 font-medium">Mark all as read</button>
+                <button type="submit" class="btn-outline !py-1.5 !px-3.5 !text-xs">Mark all as read</button>
             </form>
         @endif
     </div>
 
-    @forelse($notifications as $notification)
-        <div class="bg-white rounded-xl shadow-sm border {{ is_null($notification->read_at) ? 'border-indigo-200 bg-indigo-50/30' : 'border-gray-200' }} p-5">
-            <div class="flex items-start justify-between">
-                <div class="flex-1">
-                    <p class="text-sm text-gray-800">{{ $notification->data['message'] ?? 'Notification' }}</p>
-                    <p class="text-xs text-gray-500 mt-1">{{ $notification->created_at->diffForHumans() }}</p>
+    <div class="lf-card overflow-hidden divide-y divide-sand-200">
+        @forelse($notifications as $notification)
+            <div class="p-4 sm:p-5 flex items-start justify-between gap-4 {{ is_null($notification->read_at) ? 'bg-signal-50/50 border-l-4 border-l-signal-500' : '' }}">
+                <div class="min-w-0">
+                    <p class="text-sm font-semibold text-navy-900 leading-relaxed">{{ $notification->data['message'] ?? 'Notification' }}</p>
+                    <p class="text-xs text-slate-500 mt-1">{{ $notification->created_at->diffForHumans() }}</p>
                 </div>
                 @if(is_null($notification->read_at))
-                    <form method="POST" action="{{ route('notifications.read', $notification->id) }}">
+                    <form method="POST" action="{{ route('notifications.read', $notification->id) }}" class="shrink-0">
                         @csrf
-                        <button type="submit" class="text-xs text-indigo-600 hover:text-indigo-700 font-medium px-3 py-1 bg-indigo-50 rounded-lg">View</button>
+                        <button type="submit" class="btn-navy !py-1.5 !px-3 !text-xs">View</button>
                     </form>
                 @endif
             </div>
-        </div>
-    @empty
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-12 text-center">
-            <svg class="w-16 h-16 mx-auto text-gray-300 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
-            <h3 class="text-lg font-medium text-gray-600 mb-1">No notifications</h3>
-            <p class="text-sm text-gray-500">You're all caught up!</p>
-        </div>
-    @endforelse
+        @empty
+            <div class="p-12 text-center">
+                <h3 class="font-heading text-lg font-bold text-navy-900">No notifications</h3>
+                <p class="text-sm text-slate-600 mt-1">You're all caught up.</p>
+            </div>
+        @endforelse
+    </div>
 
-    <div class="mt-4">
+    <div>
         {{ $notifications->links() }}
     </div>
 </div>

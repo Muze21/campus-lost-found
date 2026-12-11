@@ -26,6 +26,7 @@ class ReportFactory extends Factory
                 'Science Center', 'Cafeteria', 'Gymnasium', 'Parking Lot A',
                 'Dormitory B', 'Admin Building', 'Lecture Hall 101',
             ]),
+            'contact_phone' => '0812' . fake()->numerify('########'),
             'date_occurred' => fake()->dateTimeBetween('-30 days', 'now'),
             'status' => Report::STATUS_OPEN,
             'is_anonymous' => false,

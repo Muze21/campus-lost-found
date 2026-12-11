@@ -9,39 +9,10 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
 class ReportController extends Controller
 {
-    public function index(Request $request): View
-    {
-        $filters = $request->validate([
-            'keyword' => ['nullable', 'string', 'max:255'],
-            'type' => ['nullable', 'in:lost,found'],
-            'category' => ['nullable', 'in:' . implode(',', Report::CATEGORIES)],
-            'location' => ['nullable', 'string', 'max:255'],
-            'date_from' => ['nullable', 'date'],
-            'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
-            'status' => ['nullable', 'in:' . implode(',', Report::STATUSES)],
-            'sort' => ['nullable', 'in:newest,oldest,title'],
-        ]);
-
-        $reports = Report::query()
-            ->with('user') // Eager load to prevent N+1
-            ->search($filters)
-            ->notExpired()
-            ->orderByRelevance($filters['sort'] ?? 'newest')
-            ->paginate(20)
-            ->withQueryString();
-
-        return view('reports.index', [
-            'reports' => $reports,
-            'filters' => $filters,
-            'categories' => Report::CATEGORIES,
-        ]);
-    }
-
     public function create(): View
     {
         $this->authorize('create', Report::class);
@@ -55,9 +26,8 @@ class ReportController extends Controller
     {
         $this->authorize('create', Report::class);
 
-        // Rate limit: 10 reports per hour per user
         $key = 'report-create:' . Auth::id();
-        if (RateLimiter::tooManyAttempts($key, 10)) {
+        if (RateLimiter::tooManyAttempts($key, 30)) {
             return back()->withErrors(['title' => 'Too many reports submitted. Please try again later.'])->withInput();
         }
         RateLimiter::hit($key, 3600);
@@ -68,25 +38,14 @@ class ReportController extends Controller
             'description' => ['required', 'string', 'max:5000'],
             'category' => ['required', 'in:' . implode(',', Report::CATEGORIES)],
             'location' => ['required', 'string', 'max:255'],
+            'contact_phone' => ['required_if:type,lost', 'nullable', 'string', 'max:30', 'regex:/^[0-9+\-\s()]{7,30}$/'],
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],
             'date_occurred' => ['required', 'date', 'before_or_equal:today'],
-            'image' => ['nullable', 'image', 'mimes:jpeg,png,gif,webp', 'max:5120'], // 5MB max
+        ], [
+            'contact_phone.required_if' => 'Nomor telepon / WhatsApp wajib diisi untuk laporan barang hilang.',
+            'contact_phone.regex' => 'Format nomor telepon tidak valid.',
         ]);
-
-        // Handle image upload securely
-        $imagePath = null;
-        if ($request->hasFile('image')) {
-            $file = $request->file('image');
-
-            // Additional security: verify it's actually an image
-            $imageInfo = @getimagesize($file->getPathname());
-            if ($imageInfo === false) {
-                return back()->withErrors(['image' => 'The file is not a valid image.'])->withInput();
-            }
-
-            $imagePath = $file->store('reports', 'public');
-        }
 
         $report = Report::create([
             'user_id' => Auth::id(),
@@ -95,10 +54,10 @@ class ReportController extends Controller
             'description' => $validated['description'],
             'category' => $validated['category'],
             'location' => $validated['location'],
+            'contact_phone' => $validated['contact_phone'] ?? null,
             'latitude' => $validated['latitude'] ?? null,
             'longitude' => $validated['longitude'] ?? null,
             'date_occurred' => $validated['date_occurred'],
-            'image_path' => $imagePath,
             'status' => Report::STATUS_OPEN,
         ]);
 
@@ -108,11 +67,10 @@ class ReportController extends Controller
             'category' => $report->category,
         ]);
 
-        // Dispatch matching job
         FindMatchesJob::dispatch($report->id);
 
         return redirect()->route('reports.show', $report)
-            ->with('success', ucfirst($report->type) . ' report created successfully!');
+            ->with('success', ucfirst($report->type) . ' report logged successfully!');
     }
 
     public function show(Report $report): View
@@ -121,7 +79,6 @@ class ReportController extends Controller
 
         $report->load(['user', 'claims.user']);
 
-        // Load matches with the other report
         if ($report->type === Report::TYPE_LOST) {
             $matches = $report->lostMatches()->with('foundReport.user')
                 ->orderByDesc('score')
@@ -134,15 +91,9 @@ class ReportController extends Controller
                 ->get();
         }
 
-        $userClaim = null;
-        if (Auth::check() && $report->type === Report::TYPE_FOUND) {
-            $userClaim = $report->claims()->where('user_id', Auth::id())->first();
-        }
-
         return view('reports.show', [
             'report' => $report,
             'matches' => $matches,
-            'userClaim' => $userClaim,
         ]);
     }
 
@@ -165,38 +116,20 @@ class ReportController extends Controller
             'description' => ['required', 'string', 'max:5000'],
             'category' => ['required', 'in:' . implode(',', Report::CATEGORIES)],
             'location' => ['required', 'string', 'max:255'],
+            'contact_phone' => [$report->type === Report::TYPE_LOST ? 'required' : 'nullable', 'string', 'max:30', 'regex:/^[0-9+\-\s()]{7,30}$/'],
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],
             'date_occurred' => ['required', 'date', 'before_or_equal:today'],
-            'image' => ['nullable', 'image', 'mimes:jpeg,png,gif,webp', 'max:5120'],
+        ], [
+            'contact_phone.required' => 'Nomor telepon / WhatsApp wajib diisi untuk laporan barang hilang.',
+            'contact_phone.regex' => 'Format nomor telepon tidak valid.',
         ]);
 
-        $oldValues = $report->only(['title', 'description', 'category', 'location', 'date_occurred']);
-
-        // Handle image upload
-        if ($request->hasFile('image')) {
-            $file = $request->file('image');
-            $imageInfo = @getimagesize($file->getPathname());
-            if ($imageInfo === false) {
-                return back()->withErrors(['image' => 'The file is not a valid image.'])->withInput();
-            }
-
-            // Delete old image
-            if ($report->image_path) {
-                Storage::disk('public')->delete($report->image_path);
-            }
-
-            $validated['image_path'] = $file->store('reports', 'public');
-        }
-
-        // Remove 'image' key since we store 'image_path'
-        unset($validated['image']);
-
+        $oldValues = $report->only(['title', 'description', 'category', 'location', 'contact_phone', 'date_occurred']);
         $report->update($validated);
 
         AuditLog::record('report.updated', $report, $oldValues, $validated);
 
-        // Re-run matching if significant fields changed
         $significantFields = ['title', 'description', 'category', 'location', 'date_occurred'];
         $changed = array_intersect_key(
             array_diff_assoc($validated, $oldValues),
@@ -210,23 +143,56 @@ class ReportController extends Controller
             ->with('success', 'Report updated successfully!');
     }
 
+    public function updateStatus(Request $request, Report $report): RedirectResponse
+    {
+        $this->authorize('update', $report);
+
+        $validated = $request->validate([
+            'status' => ['required', 'in:' . implode(',', Report::STATUSES)],
+        ]);
+
+        $newStatus = $validated['status'];
+        if (!$report->canTransitionTo($newStatus)) {
+            return back()->withErrors(['status' => "Cannot transition report from '{$report->status}' to '{$newStatus}'."]);
+        }
+
+        $oldStatus = $report->status;
+        $report->transitionTo($newStatus);
+        $report->save();
+
+        AuditLog::record('report.status_changed', $report, ['status' => $oldStatus], ['status' => $newStatus]);
+
+        return back()->with('success', 'Report status updated to ' . ucfirst($newStatus) . '.');
+    }
+
+    public function markResolved(Report $report): RedirectResponse
+    {
+        $this->authorize('update', $report);
+
+        if (!$report->canTransitionTo(Report::STATUS_RESOLVED)) {
+            return back()->withErrors(['status' => 'This report cannot be marked as resolved in its current state.']);
+        }
+
+        $oldStatus = $report->status;
+        $report->transitionTo(Report::STATUS_RESOLVED);
+        $report->save();
+
+        AuditLog::record('report.resolved', $report, ['status' => $oldStatus], ['status' => Report::STATUS_RESOLVED]);
+
+        return back()->with('success', 'Report marked as returned and resolved!');
+    }
+
     public function destroy(Report $report): RedirectResponse
     {
         $this->authorize('delete', $report);
 
         $oldValues = $report->toArray();
 
-        // Delete image file
-        if ($report->image_path) {
-            Storage::disk('public')->delete($report->image_path);
-        }
-
-        // Close the report instead of hard-deleting to preserve audit trail
         $report->update(['status' => Report::STATUS_CLOSED]);
 
         AuditLog::record('report.deleted', $report, $oldValues, ['status' => Report::STATUS_CLOSED]);
 
-        return redirect()->route('reports.index')
+        return redirect()->route('admin.reports')
             ->with('success', 'Report has been closed.');
     }
 }

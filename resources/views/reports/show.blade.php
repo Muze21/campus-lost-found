@@ -1,223 +1,221 @@
 @extends('layouts.app')
-@section('title', $report->title . ' — Campus Lost & Found')
+@section('title', $report->title . ' — Staff Case Detail')
 
 @section('content')
+@php
+    $cleanPhone = $report->contact_phone ? preg_replace('/[^0-9+]/', '', $report->contact_phone) : null;
+    $waPhone = $cleanPhone ? preg_replace('/^0/', '62', ltrim($cleanPhone, '+')) : null;
+@endphp
+
 <div class="space-y-6">
-    {{-- Anonymous Edit Link Banner --}}
-    @if(session('edit_url'))
-        <div class="p-4 bg-purple-50 border border-purple-200 rounded-xl shadow-sm">
-            <h3 class="font-bold text-sm text-purple-900 mb-1">🔐 Save Your Anonymous Edit Link</h3>
-            <p class="text-xs text-purple-700 mb-2">Because this is an anonymous report without an account, save this direct link to edit your report in the future:</p>
-            <div class="flex items-center gap-2">
-                <input type="text" readonly value="{{ session('edit_url') }}" class="w-full text-xs font-mono bg-white border border-purple-300 rounded-lg px-3 py-2 text-purple-900 select-all">
-                <a href="{{ session('edit_url') }}" class="shrink-0 px-3 py-2 bg-purple-600 hover:bg-purple-700 text-white font-medium text-xs rounded-lg transition">Edit Now</a>
-            </div>
-        </div>
-    @endif
-
-    {{-- Report Header --}}
-    <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        @if($report->image_path)
-            <div class="h-64 overflow-hidden">
-                <img src="{{ Storage::url($report->image_path) }}" alt="{{ $report->title }}" class="w-full h-full object-cover">
-            </div>
-        @endif
-        <div class="p-6 sm:p-8">
-            <div class="flex flex-wrap items-center gap-2 mb-3">
-                <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium {{ $report->type === 'lost' ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800' }}">
-                    {{ ucfirst($report->type) }}
-                </span>
-                <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-gray-100 text-gray-700">
-                    {{ ucfirst(str_replace('_', ' ', $report->category)) }}
-                </span>
-                <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium
-                    {{ $report->status === 'open' ? 'bg-blue-100 text-blue-800' : '' }}
-                    {{ $report->status === 'claimed' ? 'bg-yellow-100 text-yellow-800' : '' }}
-                    {{ $report->status === 'resolved' ? 'bg-green-100 text-green-800' : '' }}
-                    {{ $report->status === 'closed' ? 'bg-gray-200 text-gray-600' : '' }}
-                ">{{ ucfirst($report->status) }}</span>
-                @if($report->is_anonymous)
-                    <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-purple-100 text-purple-700">Anonymous</span>
-                @endif
-                @if($report->expires_at)
-                    <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-orange-100 text-orange-700">
-                        Expires {{ $report->expires_at->diffForHumans() }}
-                    </span>
-                @endif
-            </div>
-
-            <h1 class="text-2xl font-bold text-gray-900 mb-2">{{ $report->title }}</h1>
-
-            <div class="flex flex-wrap items-center gap-4 text-sm text-gray-500 mb-4">
-                <span>📍 {{ $report->location }}</span>
-                <span>📅 {{ $report->date_occurred->format('M d, Y') }}</span>
-                <span>👤 {{ $report->is_anonymous ? 'Anonymous' : ($report->user->name ?? 'Unknown') }}</span>
-                <span>🕐 Posted {{ $report->created_at->diffForHumans() }}</span>
-            </div>
-
-            <div class="prose prose-sm max-w-none text-gray-700">
-                <p>{{ $report->description }}</p>
-            </div>
-
-            {{-- Action Buttons --}}
-            <div class="flex flex-wrap gap-3 mt-6 pt-6 border-t border-gray-100">
-                @auth
-                    @can('update', $report)
-                        <a href="{{ route('reports.edit', $report) }}" class="inline-flex items-center px-4 py-2 text-sm font-medium text-indigo-600 bg-indigo-50 rounded-lg hover:bg-indigo-100 transition">Edit</a>
-                    @endcan
-                    @can('delete', $report)
-                        <form method="POST" action="{{ route('reports.destroy', $report) }}" onsubmit="return confirm('Are you sure you want to close this report?')">
-                            @csrf
-                            @method('DELETE')
-                            <button type="submit" class="inline-flex items-center px-4 py-2 text-sm font-medium text-red-600 bg-red-50 rounded-lg hover:bg-red-100 transition">Close Report</button>
-                        </form>
-                    @endcan
-                @endauth
-
-                @if($report->is_anonymous)
-                    @php
-                        $tokens = session('anonymous_tokens', []);
-                        $currentToken = session('edit_token') ?? $tokens[$report->id] ?? $report->edit_token ?? $report->anonymous_token ?? null;
-                    @endphp
-                    @if($currentToken)
-                        <a href="{{ route('anonymous.edit', ['report' => $report, 'token' => $currentToken]) }}" class="inline-flex items-center px-4 py-2 text-sm font-medium text-purple-700 bg-purple-50 rounded-lg hover:bg-purple-100 transition">Edit (Anonymous)</a>
-                    @endif
-                @endif
-            </div>
-        </div>
+    {{-- Breadcrumb --}}
+    <div class="flex items-center justify-between">
+        <a href="{{ route('admin.reports') }}" class="inline-flex items-center gap-1.5 text-xs font-bold text-navy-800 hover:text-signal-600">
+            ← Back to All Reports
+        </a>
+        <span class="font-mono text-xs font-semibold text-slate-500">Case #{{ $report->id }}</span>
     </div>
 
-    {{-- Claim Section (only for found items) --}}
-    @if($report->type === 'found')
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 sm:p-8">
-            <h2 class="text-lg font-bold text-gray-900 mb-4">Claims</h2>
-
-            @auth
-                @if($report->isClaimable() && !$userClaim && $report->user_id !== auth()->id())
-                    <form method="POST" action="{{ route('claims.store', $report) }}" class="mb-6 p-4 bg-gray-50 rounded-lg border border-gray-200">
-                        @csrf
-                        <label for="claim_description" class="block text-sm font-medium text-gray-700 mb-1">Is this your item? Describe it to claim.</label>
-                        <textarea name="description" id="claim_description" rows="3" required placeholder="Describe identifying features to prove this is yours..."
-                            class="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none mb-3 @error('description') border-red-500 @enderror">{{ old('description') }}</textarea>
-                        @error('description')
-                            <p class="mb-2 text-sm text-red-600">{{ $message }}</p>
-                        @enderror
-                        <button type="submit" class="inline-flex items-center px-4 py-2 text-sm font-medium text-white bg-green-600 rounded-lg hover:bg-green-700 transition">Submit Claim</button>
-                    </form>
-                @elseif($userClaim)
-                    <div class="mb-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
-                        <p class="text-sm text-blue-800">
-                            You have submitted a claim (status: <strong>{{ $userClaim->status }}</strong>).
-                            @if($userClaim->isPending())
-                                <form method="POST" action="{{ route('claims.cancel', $userClaim) }}" class="inline">
-                                    @csrf
-                                    <button type="submit" class="text-red-600 hover:text-red-700 font-medium underline ml-1">Cancel Claim</button>
-                                </form>
-                            @endif
-                        </p>
-                    </div>
-                @elseif(!$report->isClaimable())
-                    <div class="mb-6 p-4 bg-gray-50 rounded-lg border border-gray-200">
-                        <p class="text-sm text-gray-600">This item is no longer available for claims.</p>
-                    </div>
-                @endif
-            @else
-                <div class="mb-6 p-4 bg-gray-50 rounded-lg border border-gray-200">
-                    <p class="text-sm text-gray-600"><a href="{{ route('login') }}" class="text-indigo-600 font-medium hover:underline">Sign in</a> to submit a claim.</p>
-                </div>
-            @endauth
-
-            {{-- Existing Claims (visible to report owner and admin) --}}
-            @auth
-                @if(auth()->id() === $report->user_id || auth()->user()->is_admin)
-                    @if($report->claims->isEmpty())
-                        <p class="text-sm text-gray-500">No claims yet.</p>
+    {{-- 2-Column Staff Case Layout (Zero Images — Pure Actionable Data & Matches) --}}
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {{-- Left Column: Description, Map Pin, Potential Matches --}}
+        <div class="lg:col-span-7 space-y-6">
+            <div class="lf-card p-6 space-y-5">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2.5 py-0.5 rounded text-xs font-bold uppercase tracking-wide text-white {{ $report->type === 'lost' ? 'bg-red-700' : 'bg-emerald-700' }}">
+                        {{ $report->type }}
+                    </span>
+                    <span class="px-2.5 py-0.5 rounded text-xs font-bold uppercase
+                        {{ $report->status === 'open' ? 'bg-sky-100 text-sky-900' : '' }}
+                        {{ $report->status === 'claimed' ? 'bg-amber-100 text-amber-900' : '' }}
+                        {{ $report->status === 'resolved' ? 'bg-emerald-100 text-emerald-900' : '' }}
+                        {{ $report->status === 'closed' ? 'bg-sand-200 text-slate-700' : '' }}
+                    ">{{ $report->status }}</span>
+                    @if($report->is_anonymous)
+                        <span class="px-2.5 py-0.5 rounded text-xs font-bold bg-navy-800 text-white">Public Submission</span>
                     @else
-                        <div class="space-y-3">
-                            @foreach($report->claims as $claim)
-                                <div class="p-4 rounded-lg border {{ $claim->status === 'approved' ? 'border-green-200 bg-green-50' : ($claim->status === 'rejected' ? 'border-red-200 bg-red-50' : 'border-gray-200 bg-gray-50') }}">
-                                    <div class="flex items-center justify-between mb-2">
-                                        <div>
-                                            <span class="font-medium text-sm text-gray-900">{{ $claim->user->name }}</span>
-                                            <span class="text-xs text-gray-500 ml-2">{{ $claim->created_at->diffForHumans() }}</span>
-                                        </div>
-                                        <span class="text-xs font-medium px-2 py-0.5 rounded
-                                            {{ $claim->status === 'pending' ? 'bg-yellow-100 text-yellow-800' : '' }}
-                                            {{ $claim->status === 'approved' ? 'bg-green-100 text-green-800' : '' }}
-                                            {{ $claim->status === 'rejected' ? 'bg-red-100 text-red-800' : '' }}
-                                            {{ $claim->status === 'cancelled' ? 'bg-gray-200 text-gray-600' : '' }}
-                                        ">{{ ucfirst($claim->status) }}</span>
-                                    </div>
-                                    <p class="text-sm text-gray-700">{{ $claim->description }}</p>
-
-                                    @if($claim->isPending())
-                                        <div class="flex gap-2 mt-3">
-                                            <form method="POST" action="{{ route('claims.approve', $claim) }}">
-                                                @csrf
-                                                <button type="submit" class="px-3 py-1.5 text-xs font-medium text-white bg-green-600 rounded-lg hover:bg-green-700 transition">Approve</button>
-                                            </form>
-                                            <form method="POST" action="{{ route('claims.reject', $claim) }}">
-                                                @csrf
-                                                <button type="submit" class="px-3 py-1.5 text-xs font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 transition">Reject</button>
-                                            </form>
-                                        </div>
-                                    @endif
-                                </div>
-                            @endforeach
-                        </div>
+                        <span class="px-2.5 py-0.5 rounded text-xs font-bold bg-sand-200 text-navy-900">Staff Logged</span>
                     @endif
-                @endif
-            @endauth
-        </div>
-    @endif
+                </div>
 
-    {{-- Matches Section --}}
-    @if($matches->isNotEmpty())
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 sm:p-8">
-            <h2 class="text-lg font-bold text-gray-900 mb-4">Potential Matches</h2>
+                <h1 class="font-heading text-2xl sm:text-3xl font-extrabold text-navy-900 leading-tight">{{ $report->title }}</h1>
 
-            <div class="space-y-4">
-                @foreach($matches as $match)
-                    @php
-                        $otherReport = $report->type === 'lost' ? $match->foundReport : $match->lostReport;
-                    @endphp
-                    <div class="p-4 rounded-lg border border-gray-200 hover:border-indigo-200 transition">
-                        <div class="flex items-start justify-between mb-2">
-                            <div>
-                                <a href="{{ route('reports.show', $otherReport) }}" class="font-medium text-indigo-600 hover:text-indigo-700">{{ $otherReport->title }}</a>
-                                <p class="text-xs text-gray-500 mt-0.5">{{ ucfirst($otherReport->type) }} · {{ $otherReport->location }} · {{ $otherReport->date_occurred->format('M d, Y') }}</p>
-                            </div>
-                            <div class="flex items-center space-x-2">
-                                <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-bold
-                                    {{ $match->score >= 75 ? 'bg-green-100 text-green-800' : '' }}
-                                    {{ $match->score >= 50 && $match->score < 75 ? 'bg-yellow-100 text-yellow-800' : '' }}
-                                    {{ $match->score < 50 ? 'bg-gray-100 text-gray-700' : '' }}
+                <div class="pt-4 border-t border-sand-200">
+                    <h2 class="font-heading text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Item Description</h2>
+                    <div class="text-[15px] text-[#1A1E24] leading-relaxed whitespace-pre-line">
+                        {{ $report->description }}
+                    </div>
+                </div>
+            </div>
+
+            {{-- Potential Matches (With Matched Reporter Contact Phone for Staff!) --}}
+            <section class="lf-card overflow-hidden">
+                <div class="px-6 py-4 bg-navy-800 text-white flex items-center justify-between">
+                    <h2 class="font-heading font-bold text-sm text-white">Potential Matches ({{ $matches->count() }})</h2>
+                    <span class="font-mono text-[11px] text-slate-300">5-Signal Score</span>
+                </div>
+
+                <div class="p-6 space-y-4">
+                    @forelse($matches as $match)
+                        @php
+                            $otherReport = $report->type === 'lost' ? $match->foundReport : $match->lostReport;
+                        @endphp
+                        <div class="p-4 rounded-lg border border-sand-300 bg-sand-50">
+                            <div class="flex items-start justify-between gap-4 mb-3">
+                                <div>
+                                    <div class="flex items-center gap-2 mb-1">
+                                        <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded text-white {{ $otherReport->type === 'lost' ? 'bg-red-700' : 'bg-emerald-700' }}">
+                                            {{ $otherReport->type }} #{{ $otherReport->id }}
+                                        </span>
+                                        @if($otherReport->contact_phone)
+                                            <span class="font-mono text-xs font-bold text-navy-900">Tel: {{ $otherReport->contact_phone }}</span>
+                                        @endif
+                                    </div>
+                                    <a href="{{ route('reports.show', $otherReport) }}" class="font-heading font-bold text-base text-navy-900 hover:text-signal-600">
+                                        {{ $otherReport->title }}
+                                    </a>
+                                    <p class="text-xs text-slate-600 mt-0.5">
+                                        {{ $otherReport->location }} · {{ $otherReport->date_occurred->format('M d, Y') }}
+                                    </p>
+                                </div>
+                                <span class="shrink-0 px-2.5 py-1 rounded font-mono text-xs font-bold tabular-nums
+                                    {{ $match->score >= 75 ? 'bg-emerald-700 text-white' : '' }}
+                                    {{ $match->score >= 50 && $match->score < 75 ? 'bg-amber-200 text-amber-950' : '' }}
+                                    {{ $match->score < 50 ? 'bg-sand-200 text-slate-700' : '' }}
                                 ">{{ $match->score }}/100</span>
                             </div>
-                        </div>
 
-                        {{-- Match Explanation --}}
-                        <div class="mt-3 space-y-1">
-                            @foreach($match->explanation ?? [] as $signal)
-                                <div class="flex items-center text-xs">
-                                    <div class="w-28 text-gray-500 font-medium capitalize">{{ str_replace('_', ' ', $signal['signal'] ?? '') }}</div>
-                                    <div class="flex-1">
-                                        <div class="flex items-center gap-2">
-                                            <div class="flex-1 bg-gray-200 rounded-full h-1.5">
-                                                <div class="h-1.5 rounded-full {{ ($signal['score'] ?? 0) > ($signal['max'] ?? 1) * 0.6 ? 'bg-green-500' : (($signal['score'] ?? 0) > ($signal['max'] ?? 1) * 0.3 ? 'bg-yellow-500' : 'bg-red-400') }}"
-                                                     style="width: {{ ($signal['max'] ?? 1) > 0 ? min(100, ($signal['score'] ?? 0) / ($signal['max'] ?? 1) * 100) : 0 }}%"></div>
-                                            </div>
-                                            <span class="text-gray-400 w-12 text-right">{{ $signal['score'] ?? 0 }}/{{ $signal['max'] ?? 0 }}</span>
+                            <div class="space-y-2 pt-3 border-t border-sand-200">
+                                @foreach($match->explanation ?? [] as $signal)
+                                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-1.5 items-center text-xs">
+                                        <div class="sm:col-span-4 font-bold text-slate-700 capitalize">
+                                            {{ str_replace('_', ' ', $signal['signal'] ?? '') }}
                                         </div>
-                                        <p class="text-gray-500 mt-0.5">{{ $signal['reason'] ?? '' }}</p>
+                                        <div class="sm:col-span-8">
+                                            <div class="flex items-center gap-2.5">
+                                                <div class="flex-1 bg-sand-200 rounded-full h-2 overflow-hidden">
+                                                    <div class="h-2 rounded-full {{ ($signal['score'] ?? 0) > ($signal['max'] ?? 1) * 0.6 ? 'bg-emerald-600' : (($signal['score'] ?? 0) > ($signal['max'] ?? 1) * 0.3 ? 'bg-amber-500' : 'bg-red-500') }}"
+                                                         style="width: {{ ($signal['max'] ?? 1) > 0 ? min(100, ($signal['score'] ?? 0) / ($signal['max'] ?? 1) * 100) : 0 }}%"></div>
+                                                </div>
+                                                <span class="font-mono text-[11px] font-semibold text-slate-600 w-11 text-right tabular-nums">{{ $signal['score'] ?? 0 }}/{{ $signal['max'] ?? 0 }}</span>
+                                            </div>
+                                            @if(!empty($signal['reason']))
+                                                <p class="text-[11px] text-slate-600 mt-0.5">{{ $signal['reason'] }}</p>
+                                            @endif
+                                        </div>
                                     </div>
-                                </div>
-                            @endforeach
+                                @endforeach
+                            </div>
                         </div>
-                    </div>
-                @endforeach
-            </div>
+                    @empty
+                        <p class="text-sm text-slate-500">No automated matches found for this case yet.</p>
+                    @endforelse
+                </div>
+            </section>
         </div>
-    @endif
+
+        {{-- Right Sticky Rail: Private Contact Phone, Specs, Staff Actions --}}
+        <aside class="lg:col-span-5 lg:sticky lg:top-20 space-y-6">
+            {{-- Private Reporter Contact Phone (Admin Only) --}}
+            <div class="lf-card overflow-hidden border-signal-500/60">
+                <div class="px-5 py-3 bg-navy-800 text-white flex items-center justify-between">
+                    <h2 class="font-heading font-bold text-xs uppercase tracking-wider text-white">Reporter Contact (Staff Only)</h2>
+                    <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-amber-400 text-navy-950">Confidential</span>
+                </div>
+                <div class="p-5" x-data="{ copiedPhone: false }">
+                    @if($report->contact_phone)
+                        <p class="text-xs font-semibold text-slate-500 mb-1">Phone / WhatsApp Number</p>
+                        <p class="font-mono text-2xl font-bold text-navy-900 tracking-tight">{{ $report->contact_phone }}</p>
+                        <div class="flex flex-wrap gap-2 mt-4">
+                            <a href="tel:{{ $cleanPhone }}" class="btn-navy !py-2 !px-3.5 !text-xs flex-1">
+                                Call
+                            </a>
+                            <a href="https://wa.me/{{ $waPhone }}" target="_blank" rel="noopener"
+                               class="inline-flex items-center justify-center px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex-1 transition-colors">
+                                WhatsApp
+                            </a>
+                            <button type="button"
+                                    @click="navigator.clipboard.writeText('{{ $report->contact_phone }}').then(() => { copiedPhone = true; setTimeout(() => copiedPhone = false, 2000); })"
+                                    class="btn-outline !py-2 !px-3 !text-xs">
+                                <span x-text="copiedPhone ? 'Copied!' : 'Copy'"></span>
+                            </button>
+                        </div>
+                    @else
+                        <p class="text-sm font-medium text-slate-500">No phone number provided by reporter.</p>
+                    @endif
+                </div>
+            </div>
+
+            {{-- Case Metadata & Status Controls --}}
+            <div class="lf-card p-6 space-y-5">
+                <h2 class="font-heading font-bold text-sm text-navy-900">Case Details</h2>
+
+                <dl class="divide-y divide-sand-200 border-y border-sand-200 text-sm">
+                    <div class="py-2.5 flex justify-between gap-4">
+                        <dt class="text-slate-500 font-medium">Category</dt>
+                        <dd class="font-bold text-navy-900 text-right">{{ ucfirst(str_replace('_', ' ', $report->category)) }}</dd>
+                    </div>
+                    <div class="py-2.5 flex justify-between gap-4">
+                        <dt class="text-slate-500 font-medium">Location</dt>
+                        <dd class="font-bold text-navy-900 text-right">{{ $report->location }}</dd>
+                    </div>
+                    <div class="py-2.5 flex justify-between gap-4">
+                        <dt class="text-slate-500 font-medium">Date Occurred</dt>
+                        <dd class="font-mono text-xs font-bold text-navy-900 text-right">{{ $report->date_occurred->format('M d, Y') }}</dd>
+                    </div>
+                    <div class="py-2.5 flex justify-between gap-4">
+                        <dt class="text-slate-500 font-medium">Source</dt>
+                        <dd class="font-bold text-navy-900 text-right">{{ $report->is_anonymous ? 'Public Form' : ($report->user->name ?? 'Staff') }}</dd>
+                    </div>
+                    <div class="py-2.5 flex justify-between gap-4">
+                        <dt class="text-slate-500 font-medium">Submitted</dt>
+                        <dd class="text-xs font-semibold text-slate-600 text-right">{{ $report->created_at->diffForHumans() }}</dd>
+                    </div>
+                    @if($report->expires_at)
+                        <div class="py-2.5 flex justify-between gap-4">
+                            <dt class="text-slate-500 font-medium">Expires</dt>
+                            <dd class="text-xs font-bold text-amber-800 text-right">{{ $report->expires_at->diffForHumans() }}</dd>
+                        </div>
+                    @endif
+                </dl>
+
+                {{-- Staff Status Actions --}}
+                <div class="space-y-2.5">
+                    @if($report->canTransitionTo(\App\Models\Report::STATUS_CLAIMED))
+                        <form method="POST" action="{{ route('reports.status', $report) }}">
+                            @csrf
+                            <input type="hidden" name="status" value="claimed">
+                            <button type="submit" class="btn-outline w-full !py-2 !text-xs">
+                                Mark as Claimed (Owner Verified)
+                            </button>
+                        </form>
+                    @endif
+
+                    @if($report->canTransitionTo(\App\Models\Report::STATUS_RESOLVED))
+                        <form method="POST" action="{{ route('reports.resolve', $report) }}"
+                              onsubmit="return confirmFormSubmit(event, 'Mark Item as Returned?', 'Confirm this item has been handed back to its rightful owner.', 'Mark Returned')">
+                            @csrf
+                            <button type="submit" class="w-full py-2.5 px-4 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-colors">
+                                ✓ Mark as Returned / Resolved
+                            </button>
+                        </form>
+                    @endif
+
+                    <div class="flex items-center gap-2.5 pt-1">
+                        <a href="{{ route('reports.edit', $report) }}" class="btn-outline !py-2 !px-4 !text-xs flex-1">Edit Case</a>
+                        @if($report->status !== \App\Models\Report::STATUS_CLOSED)
+                            <form method="POST" action="{{ route('reports.destroy', $report) }}"
+                                  onsubmit="return confirmFormSubmit(event, 'Close Case #{{ $report->id }}?', 'Closing this case removes it from active staff matching.', 'Close Case')"
+                                  class="flex-1">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="btn-danger !py-2 !px-4 !text-xs w-full">Close Case</button>
+                            </form>
+                        @endif
+                    </div>
+                </div>
+            </div>
+        </aside>
+    </div>
 </div>
 @endsection

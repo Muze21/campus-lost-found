@@ -10,151 +10,98 @@ class AuthTest extends TestCase
 {
     use RefreshDatabase;
 
-    // === Root Route & Guest Redirects ===
-
-    public function test_root_route_shows_login_for_guest(): void
+    public function test_public_registration_is_disabled(): void
     {
-        $response = $this->get('/');
-        $response->assertOk();
-        $response->assertSee('Sign In');
+        $this->get('/register')->assertNotFound();
     }
 
-    public function test_authenticated_user_accessing_root_redirects_to_dashboard(): void
+    public function test_staff_login_page_is_accessible(): void
     {
-        $user = User::factory()->create();
-
-        $response = $this->actingAs($user)->get('/');
-
-        $response->assertRedirect(route('dashboard'));
+        $this->get(route('login'))
+            ->assertOk()
+            ->assertSee('Staff / Admin Login');
     }
 
-    // === Registration ===
-
-    public function test_registration_page_is_accessible(): void
+    public function test_admin_can_login_and_redirect_to_admin_dashboard(): void
     {
-        $this->get(route('register'))->assertOk();
-    }
-
-    public function test_user_can_register(): void
-    {
-        $response = $this->post(route('register'), [
-            'name' => 'Test User',
-            'email' => 'test@example.com',
+        $admin = User::factory()->create([
             'password' => 'Password123',
-            'password_confirmation' => 'Password123',
+            'is_admin' => true,
         ]);
 
-        $response->assertRedirect(route('dashboard'));
-        $this->assertAuthenticated();
-        $this->assertDatabaseHas('users', ['email' => 'test@example.com']);
-    }
-
-    public function test_registration_requires_valid_email(): void
-    {
-        $this->post(route('register'), [
-            'name' => 'Test',
-            'email' => 'not-an-email',
+        $this->post(route('login'), [
+            'email' => $admin->email,
             'password' => 'Password123',
-            'password_confirmation' => 'Password123',
-        ])->assertSessionHasErrors('email');
+        ])->assertRedirect(route('admin.dashboard'));
+
+        $this->assertAuthenticatedAs($admin);
     }
 
-    public function test_registration_requires_password_confirmation(): void
+    public function test_non_admin_cannot_login(): void
     {
-        $this->post(route('register'), [
-            'name' => 'Test',
-            'email' => 'test@example.com',
+        $regularUser = User::factory()->create([
             'password' => 'Password123',
-            'password_confirmation' => 'Different123',
-        ])->assertSessionHasErrors('password');
-    }
-
-    public function test_registration_prevents_duplicate_email(): void
-    {
-        User::factory()->create(['email' => 'taken@example.com']);
-
-        $this->post(route('register'), [
-            'name' => 'Test',
-            'email' => 'taken@example.com',
-            'password' => 'Password123',
-            'password_confirmation' => 'Password123',
-        ])->assertSessionHasErrors('email');
-    }
-
-    // === Login ===
-
-    public function test_login_page_is_accessible(): void
-    {
-        $this->get(route('login'))->assertOk();
-    }
-
-    public function test_user_can_login(): void
-    {
-        $user = User::factory()->create(['password' => 'Password123']);
+            'is_admin' => false,
+        ]);
 
         $this->post(route('login'), [
-            'email' => $user->email,
+            'email' => $regularUser->email,
             'password' => 'Password123',
-        ])->assertRedirect(route('dashboard'));
+        ])->assertSessionHasErrors('email');
 
-        $this->assertAuthenticatedAs($user);
+        $this->assertGuest();
     }
 
     public function test_login_fails_with_wrong_password(): void
     {
-        $user = User::factory()->create(['password' => 'Password123']);
+        $admin = User::factory()->create([
+            'password' => 'Password123',
+            'is_admin' => true,
+        ]);
 
         $this->post(route('login'), [
-            'email' => $user->email,
+            'email' => $admin->email,
             'password' => 'WrongPassword',
         ])->assertSessionHasErrors('email');
 
         $this->assertGuest();
     }
 
-    // === Logout ===
-
-    public function test_user_can_logout(): void
+    public function test_admin_can_logout(): void
     {
-        $user = User::factory()->create();
-        $this->actingAs($user);
+        $admin = User::factory()->create(['is_admin' => true]);
+        $this->actingAs($admin);
 
-        $this->post(route('logout'))->assertRedirect(route('login'));
+        $this->post(route('logout'))->assertRedirect(route('home'));
         $this->assertGuest();
     }
-
-    // === Profile ===
 
     public function test_guest_cannot_access_profile(): void
     {
         $this->get(route('profile'))->assertRedirect(route('login'));
     }
 
-    public function test_user_can_view_profile(): void
+    public function test_admin_can_view_and_update_profile(): void
     {
-        $user = User::factory()->create();
-        $this->actingAs($user)->get(route('profile'))->assertOk();
-    }
+        $admin = User::factory()->create(['is_admin' => true]);
+        $this->actingAs($admin)->get(route('profile'))->assertOk();
 
-    public function test_user_can_update_profile(): void
-    {
-        $user = User::factory()->create();
-
-        $this->actingAs($user)->put(route('profile.update'), [
-            'name' => 'New Name',
-            'email' => $user->email,
+        $this->actingAs($admin)->put(route('profile.update'), [
+            'name' => 'Updated Admin',
+            'email' => $admin->email,
         ])->assertRedirect();
 
-        $this->assertDatabaseHas('users', ['id' => $user->id, 'name' => 'New Name']);
+        $this->assertDatabaseHas('users', ['id' => $admin->id, 'name' => 'Updated Admin']);
     }
 
-    // === Password ===
-
-    public function test_user_can_change_password(): void
+    public function test_admin_can_change_password(): void
     {
-        $user = User::factory()->create(['password' => 'OldPassword123']);
+        $admin = User::factory()->create([
+            'password' => 'OldPassword123',
+            'is_admin' => true,
+        ]);
 
-        $this->actingAs($user)->put(route('password.update'), [
+        $this->actingAs($admin)->put(route('password.update'), [
             'current_password' => 'OldPassword123',
             'password' => 'NewPassword456',
             'password_confirmation' => 'NewPassword456',
@@ -163,30 +110,28 @@ class AuthTest extends TestCase
 
     public function test_password_change_requires_correct_current(): void
     {
-        $user = User::factory()->create(['password' => 'OldPassword123']);
+        $admin = User::factory()->create([
+            'password' => 'OldPassword123',
+            'is_admin' => true,
+        ]);
 
-        $this->actingAs($user)->put(route('password.update'), [
+        $this->actingAs($admin)->put(route('password.update'), [
             'current_password' => 'WrongPassword',
             'password' => 'NewPassword456',
             'password_confirmation' => 'NewPassword456',
         ])->assertSessionHasErrors('current_password');
     }
 
-    // === Input validation ===
-
-    public function test_registration_rejects_weak_password(): void
-    {
-        $this->post(route('register'), [
-            'name' => 'Test',
-            'email' => 'test@example.com',
-            'password' => '1234', // too short, no letters
-            'password_confirmation' => '1234',
-        ])->assertSessionHasErrors('password');
-    }
-
     public function test_login_rejects_missing_fields(): void
     {
         $this->post(route('login'), [])
             ->assertSessionHasErrors(['email', 'password']);
+    }
+
+    public function test_forgot_password_page_is_accessible(): void
+    {
+        $this->get(route('password.request'))
+            ->assertOk()
+            ->assertSee('Reset Password');
     }
 }

@@ -65,8 +65,9 @@ class MatchingService
     // Maximum candidates to score per report (performance bound)
     public const MAX_CANDIDATES = 200;
 
-    // Common English stopwords to exclude from keyword extraction
+    // Common English & Indonesian stopwords to exclude from keyword extraction
     private const STOPWORDS = [
+        // English
         'the', 'a', 'an', 'and', 'or', 'but', 'in', 'on', 'at', 'to', 'for',
         'of', 'with', 'by', 'from', 'is', 'was', 'are', 'were', 'be', 'been',
         'being', 'have', 'has', 'had', 'do', 'does', 'did', 'will', 'would',
@@ -80,6 +81,15 @@ class MatchingService
         'most', 'other', 'some', 'such', 'into', 'over', 'own', 'same',
         'so', 'only', 'here', 'there', 'out', 'up', 'down', 'off', 'once',
         'lost', 'found', 'item', 'please', 'help', 'think', 'left', 'near',
+        // Indonesian
+        'yang', 'dan', 'atau', 'tapi', 'tetapi', 'dari', 'untuk', 'dengan',
+        'pada', 'dalam', 'adalah', 'akan', 'sudah', 'belum', 'tidak', 'bukan',
+        'bisa', 'dapat', 'harus', 'sangat', 'juga', 'hanya', 'saja', 'lagi',
+        'saya', 'aku', 'kami', 'kita', 'kamu', 'anda', 'mereka', 'milik', 'punya',
+        'hilang', 'ditemukan', 'ketemu', 'barang', 'tolong', 'bantu', 'minta',
+        'dekat', 'sekitar', 'area', 'sebelah', 'depan', 'belakang', 'lantai',
+        'kemarin', 'tadi', 'pagi', 'siang', 'sore', 'malam', 'hari', 'warna',
+        'tertinggal', 'jatuh', 'ketinggalan', 'mohon', 'hubungi', 'jika', 'kalau',
     ];
 
     /**

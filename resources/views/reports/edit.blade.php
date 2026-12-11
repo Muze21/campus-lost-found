@@ -1,85 +1,95 @@
 @extends('layouts.app')
-@section('title', 'Edit Report — Campus Lost & Found')
+@section('title', 'Edit Report — Lost & Found Desk')
 
 @section('content')
-<div class="max-w-2xl mx-auto">
-    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-8">
-        <h1 class="text-2xl font-bold text-gray-900 mb-6">Edit Report</h1>
+<div class="max-w-2xl mx-auto space-y-5">
+    <div class="border-b border-sand-300 pb-4 flex items-end justify-between gap-4">
+        <div>
+            <h1 class="font-heading text-2xl sm:text-3xl font-extrabold text-navy-900">Edit Report</h1>
+            <p class="text-sm text-slate-600 mt-0.5">Update item details, location, or private contact number.</p>
+        </div>
+        @if(!isset($isAnonymous))
+            <a href="{{ route('reports.show', $report) }}" class="text-xs font-bold text-navy-800 hover:text-signal-600">← Back to Case</a>
+        @endif
+    </div>
 
-        <form method="POST" action="{{ isset($isAnonymous) ? route('anonymous.update', ['report' => $report, 'token' => $editToken ?? $report->edit_token ?? $report->anonymous_token]) : route('reports.update', $report) }}" enctype="multipart/form-data" class="space-y-5">
+    <div class="lf-card p-6 sm:p-8">
+        <form method="POST" action="{{ isset($isAnonymous) ? route('anonymous.update', ['report' => $report, 'token' => $editToken ?? $report->edit_token ?? $report->anonymous_token]) : route('reports.update', $report) }}" class="space-y-5">
             @csrf
             @method('PUT')
 
             <div>
-                <label for="title" class="block text-sm font-medium text-gray-700 mb-1">Title</label>
+                <label for="title" class="block text-xs font-bold text-navy-900 mb-1.5">Item Title</label>
                 <input type="text" name="title" id="title" value="{{ old('title', $report->title) }}" required
-                    class="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition @error('title') border-red-500 @enderror">
+                       class="lf-input @error('title') lf-input-error @enderror">
                 @error('title')
-                    <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                    <p class="mt-1.5 text-xs font-semibold text-red-700">{{ $message }}</p>
                 @enderror
             </div>
 
             <div>
-                <label for="description" class="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                <label for="description" class="block text-xs font-bold text-navy-900 mb-1.5">Description</label>
                 <textarea name="description" id="description" rows="4" required
-                    class="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition @error('description') border-red-500 @enderror">{{ old('description', $report->description) }}</textarea>
+                          class="lf-input @error('description') lf-input-error @enderror">{{ old('description', $report->description) }}</textarea>
                 @error('description')
-                    <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                    <p class="mt-1.5 text-xs font-semibold text-red-700">{{ $message }}</p>
                 @enderror
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                    <label for="category" class="block text-sm font-medium text-gray-700 mb-1">Category</label>
-                    <select name="category" id="category" required
-                        class="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none">
+                    <label for="category" class="block text-xs font-bold text-navy-900 mb-1.5">Category</label>
+                    <select name="category" id="category" required class="lf-input">
                         @foreach($categories as $cat)
                             <option value="{{ $cat }}" {{ old('category', $report->category) === $cat ? 'selected' : '' }}>{{ ucfirst(str_replace('_', ' ', $cat)) }}</option>
                         @endforeach
                     </select>
                     @error('category')
-                        <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                        <p class="mt-1.5 text-xs font-semibold text-red-700">{{ $message }}</p>
                     @enderror
                 </div>
                 <div>
-                    <label for="location" class="block text-sm font-medium text-gray-700 mb-1">Location</label>
+                    <label for="date_occurred" class="block text-xs font-bold text-navy-900 mb-1.5">Date</label>
+                    <input type="date" name="date_occurred" id="date_occurred" value="{{ old('date_occurred', $report->date_occurred->format('Y-m-d')) }}" required max="{{ date('Y-m-d') }}"
+                           class="lf-input @error('date_occurred') lf-input-error @enderror">
+                    @error('date_occurred')
+                        <p class="mt-1.5 text-xs font-semibold text-red-700">{{ $message }}</p>
+                    @enderror
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label for="location" class="block text-xs font-bold text-navy-900 mb-1.5">Location</label>
                     <input type="text" name="location" id="location" value="{{ old('location', $report->location) }}" required
-                        class="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition @error('location') border-red-500 @enderror">
+                           class="lf-input @error('location') lf-input-error @enderror">
                     @error('location')
-                        <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                        <p class="mt-1.5 text-xs font-semibold text-red-700">{{ $message }}</p>
                     @enderror
                 </div>
-            </div>
-
-            <div>
-                <label for="date_occurred" class="block text-sm font-medium text-gray-700 mb-1">Date</label>
-                <input type="date" name="date_occurred" id="date_occurred" value="{{ old('date_occurred', $report->date_occurred->format('Y-m-d')) }}" required max="{{ date('Y-m-d') }}"
-                    class="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition @error('date_occurred') border-red-500 @enderror">
-                @error('date_occurred')
-                    <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
-                @enderror
-            </div>
-
-            @if(!isset($isAnonymous))
                 <div>
-                    <label for="image" class="block text-sm font-medium text-gray-700 mb-1">Image</label>
-                    @if($report->image_path)
-                        <div class="mb-2">
-                            <img src="{{ Storage::url($report->image_path) }}" alt="Current image" class="w-32 h-32 object-cover rounded-lg">
-                            <p class="text-xs text-gray-500 mt-1">Upload a new image to replace the current one.</p>
-                        </div>
-                    @endif
-                    <input type="file" name="image" id="image" accept="image/jpeg,image/png,image/gif,image/webp"
-                        class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-indigo-50 file:text-indigo-600 hover:file:bg-indigo-100 transition">
-                    @error('image')
-                        <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                    <label for="contact_phone" class="block text-xs font-bold text-navy-900 mb-1.5">
+                        Phone / WhatsApp (Staff Only)
+                        @if($report->type === 'lost')
+                            <span class="text-red-700">*</span>
+                        @endif
+                    </label>
+                    <input type="tel" name="contact_phone" id="contact_phone" value="{{ old('contact_phone', $report->contact_phone) }}"
+                           {{ $report->type === 'lost' ? 'required' : '' }} placeholder="e.g. 081234567890"
+                           class="lf-input @error('contact_phone') lf-input-error @enderror">
+                    @error('contact_phone')
+                        <p class="mt-1.5 text-xs font-semibold text-red-700">{{ $message }}</p>
                     @enderror
                 </div>
-            @endif
+            </div>
 
-            <div class="flex gap-3">
-                <button type="submit" class="flex-1 bg-indigo-600 text-white font-medium py-2.5 px-4 rounded-lg hover:bg-indigo-700 transition">Save Changes</button>
-                <a href="{{ route('reports.show', $report) }}" class="px-4 py-2.5 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition">Cancel</a>
+            <div class="flex items-center gap-3 pt-2">
+                <button type="submit" class="btn-signal flex-1 !py-3">Save Changes</button>
+                @if(isset($isAnonymous))
+                    <a href="{{ route('home') }}" class="btn-outline !py-3">Cancel</a>
+                @else
+                    <a href="{{ route('reports.show', $report) }}" class="btn-outline !py-3">Cancel</a>
+                @endif
             </div>
         </form>
     </div>

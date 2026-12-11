@@ -18,8 +18,8 @@ class NotificationTest extends TestCase
     {
         Notification::fake();
 
-        $user = User::factory()->create();
-        $lost = Report::factory()->lost()->create(['user_id' => $user->id]);
+        $admin = User::factory()->create(['is_admin' => true]);
+        $lost = Report::factory()->lost()->create(['user_id' => $admin->id]);
         $found = Report::factory()->found()->create();
 
         $match = ReportMatch::factory()->create([
@@ -28,15 +28,15 @@ class NotificationTest extends TestCase
             'score' => 80,
         ]);
 
-        $user->notify(new NewMatchFound($match, $lost));
+        $admin->notify(new NewMatchFound($match, $lost));
 
-        Notification::assertSentTo($user, NewMatchFound::class);
+        Notification::assertSentTo($admin, NewMatchFound::class);
     }
 
     public function test_notification_deduplication_via_should_send(): void
     {
-        $user = User::factory()->create();
-        $lost = Report::factory()->lost()->create(['user_id' => $user->id]);
+        $admin = User::factory()->create(['is_admin' => true]);
+        $lost = Report::factory()->lost()->create(['user_id' => $admin->id]);
         $found = Report::factory()->found()->create();
 
         $match = ReportMatch::factory()->create([
@@ -47,56 +47,53 @@ class NotificationTest extends TestCase
 
         $notification = new NewMatchFound($match, $lost);
 
-        // First send should succeed (shouldSend returns true)
-        $this->assertTrue($notification->shouldSend($user, 'database'));
+        $this->assertTrue($notification->shouldSend($admin, 'database'));
 
-        // Manually create the notification to simulate first send
-        $user->notifications()->create([
+        $admin->notifications()->create([
             'id' => \Illuminate\Support\Str::uuid(),
             'type' => NewMatchFound::class,
-            'data' => $notification->toArray($user),
+            'data' => $notification->toArray($admin),
             'dedup_key' => $notification->dedupKey(),
         ]);
 
-        // Second send should be blocked (shouldSend returns false)
-        $this->assertFalse($notification->shouldSend($user, 'database'));
+        $this->assertFalse($notification->shouldSend($admin, 'database'));
     }
 
-    public function test_user_can_view_notifications(): void
+    public function test_admin_can_view_notifications(): void
     {
-        $user = User::factory()->create();
-        $this->actingAs($user)->get(route('notifications.index'))->assertOk();
+        $admin = User::factory()->create(['is_admin' => true]);
+        $this->actingAs($admin)->get(route('notifications.index'))->assertOk();
     }
 
-    public function test_user_can_mark_notification_as_read(): void
+    public function test_admin_can_mark_notification_as_read(): void
     {
-        $user = User::factory()->create();
+        $admin = User::factory()->create(['is_admin' => true]);
 
-        $notification = $user->notifications()->create([
+        $notification = $admin->notifications()->create([
             'id' => \Illuminate\Support\Str::uuid(),
             'type' => 'test',
             'data' => ['message' => 'Test notification'],
         ]);
 
-        $this->actingAs($user)
+        $this->actingAs($admin)
             ->post(route('notifications.read', $notification->id))
             ->assertRedirect();
 
         $this->assertNotNull($notification->fresh()->read_at);
     }
 
-    public function test_user_cannot_read_others_notification(): void
+    public function test_admin_cannot_read_others_notification(): void
     {
-        $user1 = User::factory()->create();
-        $user2 = User::factory()->create();
+        $admin1 = User::factory()->create(['is_admin' => true]);
+        $admin2 = User::factory()->create(['is_admin' => true]);
 
-        $notification = $user1->notifications()->create([
+        $notification = $admin1->notifications()->create([
             'id' => \Illuminate\Support\Str::uuid(),
             'type' => 'test',
             'data' => ['message' => 'Private'],
         ]);
 
-        $this->actingAs($user2)
+        $this->actingAs($admin2)
             ->post(route('notifications.read', $notification->id))
             ->assertNotFound();
     }

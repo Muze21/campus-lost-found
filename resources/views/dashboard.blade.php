@@ -3,109 +3,149 @@
 
 @section('content')
 <div class="space-y-6">
-    <h1 class="text-2xl font-bold text-gray-900">Dashboard</h1>
-
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {{-- Notifications --}}
-        <div class="lg:col-span-1">
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <div class="flex items-center justify-between mb-4">
-                    <h2 class="font-semibold text-gray-900">Notifications</h2>
-                    @if($notifications->isNotEmpty())
-                        <form method="POST" action="{{ route('notifications.readAll') }}">
-                            @csrf
-                            <button type="submit" class="text-xs text-indigo-600 hover:text-indigo-700 font-medium">Mark all read</button>
-                        </form>
-                    @endif
-                </div>
-                @forelse($notifications as $notification)
-                    <div class="mb-3 p-3 bg-indigo-50 rounded-lg border border-indigo-100">
-                        <p class="text-sm text-gray-800">{{ $notification->data['message'] ?? 'New notification' }}</p>
-                        <div class="flex items-center justify-between mt-1">
-                            <span class="text-xs text-gray-500">{{ $notification->created_at->diffForHumans() }}</span>
-                            <form method="POST" action="{{ route('notifications.read', $notification->id) }}">
-                                @csrf
-                                <button type="submit" class="text-xs text-indigo-600 hover:text-indigo-700">View</button>
-                            </form>
-                        </div>
-                    </div>
-                @empty
-                    <p class="text-sm text-gray-500">No unread notifications.</p>
-                @endforelse
-                <a href="{{ route('notifications.index') }}" class="block mt-3 text-sm text-indigo-600 hover:text-indigo-700 font-medium">View all →</a>
-            </div>
+    {{-- Page Title Row --}}
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-sand-300 pb-5">
+        <div>
+            <h1 class="font-heading text-2xl sm:text-3xl font-extrabold text-navy-900">My Dashboard</h1>
+            <p class="text-sm text-slate-600 mt-0.5">Manage your submitted reports, match alerts, and item claims.</p>
         </div>
-
-        {{-- My Reports --}}
-        <div class="lg:col-span-2">
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <div class="flex items-center justify-between mb-4">
-                    <h2 class="font-semibold text-gray-900">My Reports</h2>
-                    <a href="{{ route('reports.create') }}" class="text-sm text-indigo-600 hover:text-indigo-700 font-medium">+ New Report</a>
-                </div>
-                @forelse($myReports as $report)
-                    <div class="flex items-center justify-between py-3 {{ !$loop->last ? 'border-b border-gray-100' : '' }}">
-                        <div>
-                            <a href="{{ route('reports.show', $report) }}" class="font-medium text-sm text-gray-900 hover:text-indigo-600 transition">{{ Str::limit($report->title, 40) }}</a>
-                            <div class="flex items-center gap-2 mt-0.5">
-                                <span class="text-xs px-1.5 py-0.5 rounded {{ $report->type === 'lost' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700' }}">{{ ucfirst($report->type) }}</span>
-                                <span class="text-xs text-gray-400">{{ $report->date_occurred->format('M d') }}</span>
-                            </div>
-                        </div>
-                        <span class="text-xs px-2 py-0.5 rounded font-medium
-                            {{ $report->status === 'open' ? 'bg-blue-50 text-blue-700' : '' }}
-                            {{ $report->status === 'claimed' ? 'bg-yellow-50 text-yellow-700' : '' }}
-                            {{ $report->status === 'resolved' ? 'bg-green-50 text-green-700' : '' }}
-                            {{ $report->status === 'closed' ? 'bg-gray-100 text-gray-500' : '' }}
-                        ">{{ ucfirst($report->status) }}</span>
-                    </div>
-                @empty
-                    <p class="text-sm text-gray-500">You haven't submitted any reports yet.</p>
-                @endforelse
-            </div>
+        <div class="flex items-center gap-2.5">
+            <a href="{{ route('reports.index') }}" class="btn-outline !py-2 !px-4 !text-xs">Browse Registry</a>
+            <a href="{{ route('reports.create') }}" class="btn-signal !py-2 !px-4 !text-xs">+ Report Item</a>
         </div>
     </div>
 
-    {{-- Recent Matches --}}
-    @if($recentMatches->isNotEmpty())
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <h2 class="font-semibold text-gray-900 mb-4">Top Matches for Your Reports</h2>
-            <div class="space-y-3">
-                @foreach($recentMatches as $match)
-                    <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                        <div class="flex-1">
-                            <a href="{{ route('reports.show', $match->lostReport) }}" class="text-sm font-medium text-gray-900 hover:text-indigo-600">{{ Str::limit($match->lostReport->title, 30) }}</a>
-                            <span class="text-xs text-gray-400 mx-2">↔</span>
-                            <a href="{{ route('reports.show', $match->foundReport) }}" class="text-sm font-medium text-gray-900 hover:text-indigo-600">{{ Str::limit($match->foundReport->title, 30) }}</a>
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {{-- My Reports --}}
+        <section class="lg:col-span-8">
+            <div class="lf-card overflow-hidden">
+                <div class="px-5 py-3.5 bg-sand-100 border-b border-sand-300 flex items-center justify-between">
+                    <h2 class="font-heading font-bold text-sm text-navy-900">My Reports</h2>
+                    <a href="{{ route('reports.create') }}" class="text-xs font-bold text-signal-600 hover:underline">+ New Report</a>
+                </div>
+
+                <div class="divide-y divide-sand-200">
+                    @forelse($myReports as $report)
+                        <div class="px-5 py-3.5 flex items-center justify-between gap-4 hover:bg-sand-50 transition-colors">
+                            <div class="min-w-0">
+                                <a href="{{ route('reports.show', $report) }}" class="font-bold text-sm text-navy-900 hover:text-signal-600 block truncate">
+                                    {{ Str::limit($report->title, 52) }}
+                                </a>
+                                <div class="flex items-center gap-2.5 mt-1">
+                                    <span class="px-2 py-0.5 rounded text-[11px] font-bold uppercase {{ $report->type === 'lost' ? 'bg-red-100 text-red-800' : 'bg-emerald-100 text-emerald-800' }}">
+                                        {{ $report->type }}
+                                    </span>
+                                    <span class="font-mono text-[11px] text-slate-500">{{ $report->date_occurred->format('M d, Y') }}</span>
+                                </div>
+                            </div>
+                            <span class="shrink-0 text-xs px-2.5 py-1 rounded-md font-bold
+                                {{ $report->status === 'open' ? 'bg-sky-100 text-sky-900' : '' }}
+                                {{ $report->status === 'claimed' ? 'bg-amber-100 text-amber-900' : '' }}
+                                {{ $report->status === 'resolved' ? 'bg-emerald-100 text-emerald-900' : '' }}
+                                {{ $report->status === 'closed' ? 'bg-sand-200 text-slate-600' : '' }}
+                            ">{{ ucfirst($report->status) }}</span>
                         </div>
-                        <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold
-                            {{ $match->score >= 75 ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800' }}
+                    @empty
+                        <div class="p-8 text-center">
+                            <p class="text-sm text-slate-600">You haven't submitted any reports yet.</p>
+                        </div>
+                    @endforelse
+                </div>
+            </div>
+        </section>
+
+        {{-- Notifications --}}
+        <section class="lg:col-span-4">
+            <div class="lf-card overflow-hidden flex flex-col h-full">
+                <div class="px-5 py-3.5 bg-sand-100 border-b border-sand-300 flex items-center justify-between">
+                    <h2 class="font-heading font-bold text-sm text-navy-900">Notifications</h2>
+                    @if($notifications->isNotEmpty())
+                        <form method="POST" action="{{ route('notifications.readAll') }}">
+                            @csrf
+                            <button type="submit" class="text-xs font-bold text-signal-600 hover:underline">Mark all read</button>
+                        </form>
+                    @endif
+                </div>
+
+                <div class="divide-y divide-sand-200 flex-1">
+                    @forelse($notifications as $notification)
+                        <div class="p-4 bg-signal-50/40">
+                            <p class="text-xs font-semibold text-navy-900 leading-relaxed">{{ $notification->data['message'] ?? 'New notification' }}</p>
+                            <div class="flex items-center justify-between mt-2">
+                                <span class="text-[11px] text-slate-500">{{ $notification->created_at->diffForHumans() }}</span>
+                                <form method="POST" action="{{ route('notifications.read', $notification->id) }}">
+                                    @csrf
+                                    <button type="submit" class="text-xs font-bold text-navy-800 hover:text-signal-600">View →</button>
+                                </form>
+                            </div>
+                        </div>
+                    @empty
+                        <div class="p-6 text-center">
+                            <p class="text-xs text-slate-500">No unread notifications.</p>
+                        </div>
+                    @endforelse
+                </div>
+
+                <div class="px-5 py-3 bg-sand-100 border-t border-sand-200">
+                    <a href="{{ route('notifications.index') }}" class="text-xs font-bold text-navy-800 hover:text-signal-600">View all notifications →</a>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    {{-- Top Matches --}}
+    @if($recentMatches->isNotEmpty())
+        <section class="lf-card overflow-hidden">
+            <div class="px-5 py-3.5 bg-sand-100 border-b border-sand-300 flex items-center justify-between">
+                <h2 class="font-heading font-bold text-sm text-navy-900">Top Matches for Your Reports</h2>
+                <span class="font-mono text-[11px] font-semibold text-slate-500">Match Score</span>
+            </div>
+            <div class="divide-y divide-sand-200">
+                @foreach($recentMatches as $match)
+                    <div class="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-sand-50">
+                        <div class="flex flex-wrap items-center gap-2 text-sm">
+                            <a href="{{ route('reports.show', $match->lostReport) }}" class="font-bold text-navy-900 hover:text-signal-600">
+                                {{ Str::limit($match->lostReport->title, 34) }}
+                            </a>
+                            <span class="text-xs text-slate-400 font-bold">↔</span>
+                            <a href="{{ route('reports.show', $match->foundReport) }}" class="font-bold text-navy-900 hover:text-signal-600">
+                                {{ Str::limit($match->foundReport->title, 34) }}
+                            </a>
+                        </div>
+                        <span class="self-start sm:self-auto px-2.5 py-0.5 rounded font-mono text-xs font-bold tabular-nums
+                            {{ $match->score >= 75 ? 'bg-emerald-700 text-white' : 'bg-amber-200 text-amber-950' }}
                         ">{{ $match->score }}%</span>
                     </div>
                 @endforeach
             </div>
-        </div>
+        </section>
     @endif
 
     {{-- My Claims --}}
     @if($myClaims->isNotEmpty())
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <h2 class="font-semibold text-gray-900 mb-4">My Claims</h2>
-            @foreach($myClaims as $claim)
-                <div class="flex items-center justify-between py-3 {{ !$loop->last ? 'border-b border-gray-100' : '' }}">
-                    <div>
-                        <a href="{{ route('reports.show', $claim->report) }}" class="font-medium text-sm text-gray-900 hover:text-indigo-600">{{ Str::limit($claim->report->title ?? 'Report', 40) }}</a>
-                        <p class="text-xs text-gray-500 mt-0.5">{{ $claim->created_at->diffForHumans() }}</p>
+        <section class="lf-card overflow-hidden">
+            <div class="px-5 py-3.5 bg-sand-100 border-b border-sand-300">
+                <h2 class="font-heading font-bold text-sm text-navy-900">My Claims</h2>
+            </div>
+            <div class="divide-y divide-sand-200">
+                @foreach($myClaims as $claim)
+                    <div class="px-5 py-3.5 flex items-center justify-between gap-4 hover:bg-sand-50">
+                        <div class="min-w-0">
+                            <a href="{{ route('reports.show', $claim->report) }}" class="font-bold text-sm text-navy-900 hover:text-signal-600 block truncate">
+                                {{ Str::limit($claim->report->title ?? 'Report', 50) }}
+                            </a>
+                            <p class="text-xs text-slate-500 mt-0.5">{{ $claim->created_at->diffForHumans() }}</p>
+                        </div>
+                        <span class="shrink-0 text-xs px-2.5 py-0.5 rounded font-bold
+                            {{ $claim->status === 'pending' ? 'bg-amber-100 text-amber-900' : '' }}
+                            {{ $claim->status === 'approved' ? 'bg-emerald-100 text-emerald-900' : '' }}
+                            {{ $claim->status === 'rejected' ? 'bg-red-100 text-red-900' : '' }}
+                            {{ $claim->status === 'cancelled' ? 'bg-sand-200 text-slate-600' : '' }}
+                        ">{{ ucfirst($claim->status) }}</span>
                     </div>
-                    <span class="text-xs px-2 py-0.5 rounded font-medium
-                        {{ $claim->status === 'pending' ? 'bg-yellow-100 text-yellow-800' : '' }}
-                        {{ $claim->status === 'approved' ? 'bg-green-100 text-green-800' : '' }}
-                        {{ $claim->status === 'rejected' ? 'bg-red-100 text-red-800' : '' }}
-                        {{ $claim->status === 'cancelled' ? 'bg-gray-100 text-gray-500' : '' }}
-                    ">{{ ucfirst($claim->status) }}</span>
-                </div>
-            @endforeach
-        </div>
+                @endforeach
+            </div>
+        </section>
     @endif
 </div>
 @endsection

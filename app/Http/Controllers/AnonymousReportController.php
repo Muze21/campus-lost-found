@@ -14,7 +14,7 @@ use Illuminate\View\View;
 class AnonymousReportController extends Controller
 {
     /**
-     * Show the form for creating an anonymous report.
+     * Show the public Lost & Found report submission form.
      */
     public function create(): View
     {
@@ -24,16 +24,15 @@ class AnonymousReportController extends Controller
     }
 
     /**
-     * Store a new anonymous report.
-     * No authentication required. No image upload allowed.
-     * Report expires after 30 days.
+     * Store a new public anonymous report.
+     * No login required. No image upload. Contact phone required for Lost items (admin-only visibility).
      */
     public function store(Request $request): RedirectResponse
     {
-        // Rate limit: 3 anonymous reports per hour per IP
+        // Rate limit: 5 reports per hour per IP
         $key = 'anonymous-report:' . $request->ip();
-        if (RateLimiter::tooManyAttempts($key, 3)) {
-            return back()->withErrors(['title' => 'Too many anonymous reports. Please try again later.'])->withInput();
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            return back()->withErrors(['title' => 'Too many reports submitted. Please try again later.'])->withInput();
         }
         RateLimiter::hit($key, 3600);
 
@@ -43,10 +42,15 @@ class AnonymousReportController extends Controller
             'description' => ['required', 'string', 'max:5000'],
             'category' => ['required', 'in:' . implode(',', Report::CATEGORIES)],
             'location' => ['required', 'string', 'max:255'],
+            'contact_phone' => ['required_if:type,lost', 'nullable', 'string', 'max:30', 'regex:/^[0-9+\-\s()]{7,30}$/'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
             'date_occurred' => ['required', 'date', 'before_or_equal:today'],
+        ], [
+            'contact_phone.required_if' => 'Nomor telepon / WhatsApp wajib diisi untuk laporan barang hilang agar petugas dapat menghubungi Anda.',
+            'contact_phone.regex' => 'Format nomor telepon tidak valid. Gunakan angka 7–30 karakter (contoh: 081234567890).',
         ]);
 
-        // Secure 64-character random token for editing without authentication
         $editToken = Str::random(64);
 
         $report = Report::create([
@@ -56,6 +60,9 @@ class AnonymousReportController extends Controller
             'description' => $validated['description'],
             'category' => $validated['category'],
             'location' => $validated['location'],
+            'contact_phone' => $validated['contact_phone'] ?? null,
+            'latitude' => $validated['latitude'] ?? null,
+            'longitude' => $validated['longitude'] ?? null,
             'date_occurred' => $validated['date_occurred'],
             'status' => Report::STATUS_OPEN,
             'is_anonymous' => true,
@@ -70,24 +77,44 @@ class AnonymousReportController extends Controller
             'ip' => $request->ip(),
         ], null);
 
-        // Dispatch matching
+        // Run automated 5-signal matching for staff review
         FindMatchesJob::dispatch($report->id);
-
-        // Store the token in session so the creator can easily access/edit it from their session
-        $tokens = $request->session()->get('anonymous_tokens', []);
-        $tokens[$report->id] = $editToken;
-        $request->session()->put('anonymous_tokens', $tokens);
 
         $editUrl = route('anonymous.edit', ['report' => $report, 'token' => $editToken]);
 
-        return redirect()->route('reports.show', $report)
-            ->with('success', 'Anonymous report created! It will expire in 30 days.')
-            ->with('edit_token', $editToken)
-            ->with('edit_url', $editUrl);
+        return redirect()->route('anonymous.submitted')
+            ->with('success', 'Laporan Anda berhasil dikirim ke petugas Lost & Found.')
+            ->with('submitted_ticket', [
+                'id' => $report->id,
+                'type' => $report->type,
+                'title' => $report->title,
+                'category' => $report->category,
+                'location' => $report->location,
+                'date_occurred' => $report->date_occurred->format('M d, Y'),
+                'has_phone' => !empty($report->contact_phone),
+                'edit_url' => $editUrl,
+            ]);
     }
 
     /**
-     * Edit an anonymous report (requires matching edit_token in URL).
+     * Public confirmation page after submitting/updating a report.
+     * Shows ONLY the visitor's own ticket receipt — never exposes other reports or inventory.
+     */
+    public function submitted(): View|RedirectResponse
+    {
+        $ticket = session('submitted_ticket');
+
+        if (!$ticket) {
+            return redirect()->route('home');
+        }
+
+        return view('reports.submitted', [
+            'ticket' => $ticket,
+        ]);
+    }
+
+    /**
+     * Edit own anonymous report (requires matching 64-char edit_token in URL).
      */
     public function edit(Request $request, Report $report, string $token): View
     {
@@ -102,7 +129,7 @@ class AnonymousReportController extends Controller
     }
 
     /**
-     * Update an anonymous report (requires matching edit_token in URL).
+     * Update own anonymous report (requires matching 64-char edit_token in URL).
      */
     public function update(Request $request, Report $report, string $token): RedirectResponse
     {
@@ -113,23 +140,42 @@ class AnonymousReportController extends Controller
             'description' => ['required', 'string', 'max:5000'],
             'category' => ['required', 'in:' . implode(',', Report::CATEGORIES)],
             'location' => ['required', 'string', 'max:255'],
+            'contact_phone' => [$report->type === Report::TYPE_LOST ? 'required' : 'nullable', 'string', 'max:30', 'regex:/^[0-9+\-\s()]{7,30}$/'],
             'date_occurred' => ['required', 'date', 'before_or_equal:today'],
+        ], [
+            'contact_phone.required' => 'Nomor telepon / WhatsApp wajib diisi untuk laporan barang hilang.',
+            'contact_phone.regex' => 'Format nomor telepon tidak valid.',
         ]);
 
-        $oldValues = $report->only(['title', 'description', 'category', 'location']);
+        $oldValues = $report->only(['title', 'description', 'category', 'location', 'contact_phone']);
         $report->update($validated);
 
-        AuditLog::record('report.anonymous_updated', $report, $oldValues, $validated, null);
+        AuditLog::record('report.anonymous_updated', $report, $oldValues, [
+            'title' => $validated['title'],
+            'category' => $validated['category'],
+            'location' => $validated['location'],
+        ], null);
 
-        return redirect()->route('reports.show', $report)
-            ->with('success', 'Report updated successfully.')
-            ->with('edit_token', $token)
-            ->with('edit_url', route('anonymous.edit', ['report' => $report, 'token' => $token]));
+        FindMatchesJob::dispatch($report->id);
+
+        $editUrl = route('anonymous.edit', ['report' => $report, 'token' => $token]);
+
+        return redirect()->route('anonymous.submitted')
+            ->with('success', 'Laporan Anda berhasil diperbarui.')
+            ->with('submitted_ticket', [
+                'id' => $report->id,
+                'type' => $report->type,
+                'title' => $report->title,
+                'category' => $report->category,
+                'location' => $report->location,
+                'date_occurred' => $report->date_occurred->format('M d, Y'),
+                'has_phone' => !empty($report->contact_phone),
+                'edit_url' => $editUrl,
+            ]);
     }
 
     /**
      * Verify that the edit_token matches using timing-attack safe hash_equals.
-     * Returns 404 (Not Found) if invalid to prevent IDOR / information disclosure.
      */
     private function verifyEditToken(Report $report, string $token): void
     {

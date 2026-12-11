@@ -40,7 +40,7 @@ class Report extends Model
 
     protected $fillable = [
         'user_id', 'type', 'title', 'description', 'category', 'location',
-        'latitude', 'longitude', 'date_occurred', 'image_path', 'status',
+        'contact_phone', 'latitude', 'longitude', 'date_occurred', 'image_path', 'status',
         'is_anonymous', 'anonymous_token', 'edit_token', 'expires_at',
     ];
 
